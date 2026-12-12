@@ -214,6 +214,10 @@ export async function updatePasswordAction(
 
 export async function signOutAction() {
   const supabase = await createClient()
-  await supabase.auth.signOut()
+  // « local » : on ne ferme que la session de cet appareil. Par défaut,
+  // Supabase ferme toutes les sessions de l'utilisateur (« global ») : se
+  // déconnecter sur le téléphone déconnectait aussi l'ordinateur, et
+  // inversement, ce qui ressemblait à des déconnexions inexpliquées.
+  await supabase.auth.signOut({ scope: 'local' })
   redirect('/connexion')
 }

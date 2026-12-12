@@ -188,8 +188,25 @@ que votre tableau de bord affiche.
 Dans **Authentication → URL Configuration** :
 
 - *Site URL* : `http://localhost:3000`
-- *Redirect URLs* : ajoutez `http://localhost:3000/auth/confirm` et
-  `http://localhost:3000/auth/callback`
+- *Redirect URLs* : ajoutez `http://localhost:3000/**`. Le joker `**` est
+  nécessaire : les liens de retour portent des paramètres
+  (`/auth/confirm?next=/bienvenue`), qu'une adresse exacte ne couvre pas.
+  Sans lui, Supabase renvoie vers l'accueil au lieu de la page prévue.
+
+Dans **Authentication → Emails → Templates**, remplacez le lien des modèles
+suivants. Le modèle par défaut (`{{ .ConfirmationURL }}`) ne fonctionne que si
+le lien est ouvert dans le navigateur qui l'a demandé : ouvert depuis
+l'application installée puis l'application de messagerie, il échoue.
+
+| Modèle | Lien à utiliser |
+|--------|-----------------|
+| *Confirm signup* | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/bienvenue` |
+| *Reset Password* | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reinitialiser-mot-de-passe` |
+| *Change Email Address* | `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email_change` |
+
+Par exemple : `<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/bienvenue">Confirmer mon adresse</a>`.
+L'application accepte aussi les liens du modèle par défaut, mais avec les
+limites décrites ci-dessus.
 
 Dans **Authentication → Providers → Email** :
 
@@ -330,7 +347,8 @@ standard sur Vercel :
    à mettre à jour après le premier déploiement si vous ne connaissez pas
    encore le domaine final).
 3. **Mettez à jour Supabase** (Authentication › URL Configuration) : ajoutez
-   l'URL de production à « Site URL » et « Redirect URLs », sinon les liens
+   l'URL de production à « Site URL » et `https://votre-domaine/**` à
+   « Redirect URLs », sinon les liens
    envoyés par e-mail (confirmation, réinitialisation de mot de passe)
    redirigeront vers `localhost`.
 4. **Vérifiez la PWA après le premier déploiement** : `/manifest.webmanifest`

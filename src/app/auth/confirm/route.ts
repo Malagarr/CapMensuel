@@ -22,14 +22,29 @@ export async function GET(request: NextRequest) {
   const destination =
     next && next.startsWith('/') && !next.startsWith('//') ? next : '/tableau-de-bord'
 
-  if (!tokenHash || !type) {
-    return NextResponse.redirect(
-      new URL('/connexion?erreur=lien_invalide', origin),
-    )
+  // Supabase signale lui-même un lien expiré ou déjà utilisé par ces paramètres.
+  if (searchParams.get('error') || searchParams.get('error_code')) {
+    return NextResponse.redirect(new URL('/connexion?erreur=lien_expire', origin))
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
+
+  // Deux formats de lien coexistent :
+  //  - ?token_hash=…&type=… : modèle d'e-mail personnalisé (recommandé, car il
+  //    fonctionne même si le lien est ouvert dans un autre navigateur que
+  //    celui de l'inscription, typiquement l'application installée) ;
+  //  - ?code=… : modèle d'e-mail par défaut de Supabase. Il n'était pas pris
+  //    en charge, et chaque lien était rejeté comme « incomplet ».
+  const code = searchParams.get('code')
+  let error: unknown = null
+
+  if (tokenHash && type) {
+    ;({ error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash }))
+  } else if (code) {
+    ;({ error } = await supabase.auth.exchangeCodeForSession(code))
+  } else {
+    return NextResponse.redirect(new URL('/connexion?erreur=lien_invalide', origin))
+  }
 
   if (error) {
     return NextResponse.redirect(new URL('/connexion?erreur=lien_expire', origin))

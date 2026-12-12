@@ -85,24 +85,46 @@ export async function updateSession(request: NextRequest) {
     user = null
   }
 
-  const { pathname } = request.nextUrl
+  const { pathname, searchParams } = request.nextUrl
+
+  // Toute redirection doit emporter les cookies que Supabase vient de poser
+  // (jeton rafraîchi, ou session effacée). Sans cela, le navigateur garde un
+  // jeton de rafraîchissement déjà consommé, que Supabase refuse ensuite :
+  // l'utilisateur est déconnecté « au hasard » quelques instants plus tard.
+  const redirectTo = (path: string, params?: Record<string, string>) => {
+    const url = request.nextUrl.clone()
+    url.pathname = path
+    url.search = ''
+    for (const [key, value] of Object.entries(params ?? {})) {
+      url.searchParams.set(key, value)
+    }
+    const redirect = NextResponse.redirect(url)
+    for (const cookie of response.cookies.getAll()) {
+      redirect.cookies.set(cookie)
+    }
+    return redirect
+  }
+
+  // Quand l'adresse de retour d'un e-mail n'est pas dans la liste autorisée,
+  // Supabase renvoie sur la « Site URL » (l'accueil) avec le code : on le
+  // transmet à la route qui sait l'échanger contre une session.
+  const authCode = searchParams.get('code')
+  if (pathname === '/' && authCode) {
+    return redirectTo('/auth/callback', { code: authCode })
+  }
 
   // Visiteur non connecté sur une page privée : redirection vers la connexion,
   // en mémorisant la page demandée pour y revenir après authentification.
   if (!user && !isPublicRoute(pathname)) {
-    const loginUrl = request.nextUrl.clone()
-    loginUrl.pathname = '/connexion'
-    loginUrl.search = ''
-    loginUrl.searchParams.set('suivant', pathname)
-    return NextResponse.redirect(loginUrl)
+    return redirectTo('/connexion', { suivant: pathname })
   }
 
-  // Utilisateur déjà connecté sur une page de connexion : on l'envoie chez lui.
-  if (user && (pathname === '/connexion' || pathname === '/inscription')) {
-    const homeUrl = request.nextUrl.clone()
-    homeUrl.pathname = '/tableau-de-bord'
-    homeUrl.search = ''
-    return NextResponse.redirect(homeUrl)
+  // Utilisateur déjà connecté sur l'accueil ou une page de connexion : on
+  // l'envoie chez lui. L'accueil est inclus car l'application installée (PWA)
+  // démarre sur « / » et afficherait sinon la page de présentation, comme si
+  // la session avait été perdue.
+  if (user && (pathname === '/' || pathname === '/connexion' || pathname === '/inscription')) {
+    return redirectTo('/tableau-de-bord')
   }
 
   return response
